@@ -1,0 +1,277 @@
+@if (record(); as rec) {
+<div class="mx-auto max-w-[1600px] px-4 pt-5 pb-12 text-sm text-ink sm:px-[2.5%]">
+  <button type="button" class="mb-4 inline-flex items-center gap-1.5 font-medium text-primary hover:underline" (click)="back.emit()">
+    <svg class="size-4 fill-none stroke-current stroke-[2.4] [stroke-linecap:round] [stroke-linejoin:round]" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+    Vue d'ensemble
+  </button>
+
+  <section class="mb-4 flex flex-wrap items-center gap-5 rounded-xl border border-line bg-white px-5 py-4 shadow-sm">
+    <span class="grid size-12 shrink-0 place-items-center rounded-full bg-primary-soft text-primary" aria-hidden="true">
+      <svg class="size-6 fill-none stroke-current stroke-[1.8] [stroke-linecap:round]" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" /><path d="M5.5 19.5c.8-3.4 3.3-5.2 6.5-5.2s5.7 1.8 6.5 5.2" /></svg>
+    </span>
+    <div class="mr-auto min-w-0">
+      <h1 class="flex flex-wrap items-center gap-3 text-xl font-bold tracking-tight sm:text-2xl">
+        {{ rec.patient.bed }} · {{ rec.patient.id }}
+        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tracking-normal" [class]="status().cls">
+          <i class="size-1.5 rounded-full bg-current"></i>{{ status().label }}
+        </span>
+      </h1>
+      <p class="mt-1 text-muted">{{ rec.patient.name }} · {{ rec.patient.age }} ans · {{ rec.patient.obstetric }} · {{ rec.patient.gestation }} · admise à {{ rec.patient.admittedAt }}</p>
+    </div>
+    <dl class="order-3 flex w-full flex-wrap gap-x-7 gap-y-2 lg:order-none lg:w-auto">
+      <div><dt class="text-xs text-muted">Sage-femme</dt><dd class="mt-0.5 font-semibold whitespace-nowrap">{{ rec.patient.midwife }}</dd></div>
+      <div><dt class="text-xs text-muted">Moniteur</dt><dd class="mt-0.5 font-semibold whitespace-nowrap">{{ rec.patient.monitorId }}</dd></div>
+      <div><dt class="text-xs text-muted">Scénario</dt><dd class="mt-0.5 font-semibold whitespace-nowrap">{{ rec.patient.scenario }}</dd></div>
+      <div><dt class="text-xs text-muted">Dernière donnée</dt><dd class="mt-0.5 font-semibold whitespace-nowrap">{{ rec.sending ? 'il y a 1 s · n° ' + fr(rec.patient.lastSequence) : 'envoi arrêté' }}</dd></div>
+    </dl>
+    <button type="button" class="h-10 rounded-lg border border-field bg-white px-4 font-semibold whitespace-nowrap text-primary hover:border-blue-300 hover:bg-blue-50/50 disabled:opacity-50" [disabled]="busy()" (click)="toggleSending()">
+      {{ rec.sending ? "Arrêter l'envoi" : "Reprendre l'envoi" }}
+    </button>
+  </section>
+
+  @if (breach() && rec.activeAlarm; as alarm) {
+    <section class="mb-5 flex flex-wrap items-center gap-3 rounded-lg py-3 pr-3 pl-4" role="alert"
+             [class]="acknowledged() ? 'border border-red-200 bg-danger-soft text-danger-dark' : 'bg-danger text-white'">
+      <svg class="size-6 shrink-0 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z" /><path d="M12 10v5M12 18v.01" /></svg>
+      <div class="mr-auto grid gap-0.5">
+        <strong class="text-base">
+          {{ acknowledged() ? 'Alarme acquittée' : 'Alarme critique' }} · SpO2 {{ fr(latestSpo2()) }} % sous le seuil de {{ fr(rec.thresholds.spo2Low) }} %
+        </strong>
+        <small class="text-sm opacity-90">
+          Depuis {{ alarmSince() }} · déclenchée à {{ clock(alarm.start) }} · {{ recentAlarms() }}e épisode en 15 min ·
+          {{ alarm.ackBy ? 'acquittée par ' + alarm.ackBy : 'non acquittée' }}
+        </small>
+      </div>
+      @if (!acknowledged()) {
+        <button type="button" class="h-10 rounded-lg bg-white px-5 font-semibold text-primary hover:bg-blue-50 disabled:opacity-50" [disabled]="busy()" (click)="openAck()">Acquitter…</button>
+      }
+    </section>
+  }
+
+  <div class="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-body">
+    <span class="text-muted">Période</span>
+    <div class="flex gap-0.5 rounded-lg bg-slate-200/60 p-1" role="group" aria-label="Période affichée">
+      @for (p of periods; track p) {
+        <button type="button" class="rounded-md px-4 py-1.5" [attr.aria-pressed]="period() === p" (click)="period.set(p)"
+                [class]="period() === p ? 'bg-white font-semibold text-ink shadow-sm' : 'text-muted hover:text-ink'">
+          {{ periodLabel(p) }}
+        </button>
+      }
+    </div>
+    <label class="inline-flex cursor-pointer items-center gap-2"><input type="checkbox" class="size-4 accent-primary" [(ngModel)]="followLive" /> Suivre en direct</label>
+    <label class="inline-flex cursor-pointer items-center gap-2">
+      <input type="checkbox" class="size-4 accent-primary" [checked]="showMarkers()" (change)="showMarkers.set($any($event.target).checked)" /> Marqueurs d'alarme
+    </label>
+    <label class="inline-flex cursor-pointer items-center gap-2"><input type="checkbox" class="size-4 accent-primary" [(ngModel)]="showNormal" /> Zone normale</label>
+    <span class="ml-auto hidden text-muted xl:inline">Survolez une courbe pour lire une valeur précise</span>
+  </div>
+
+  <div class="mb-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div class="grid min-w-0 gap-5">
+      @for (c of charts(); track c.key) {
+        <section class="rounded-xl bg-white px-5 pt-4 pb-3 shadow-sm" [class]="c.breach ? 'border-2 border-danger' : 'border border-line'">
+          <header class="mb-4 flex flex-wrap items-start gap-x-8 gap-y-3">
+            <div>
+              <span class="block text-body">{{ c.label }}</span>
+              <strong class="text-4xl leading-tight font-bold tracking-tight" [class]="c.key === 'temp' ? 'text-violet' : c.breach ? 'text-danger' : 'text-teal'">
+                {{ fr(c.latest, c.decimals) }}<small class="ml-1 text-base font-medium text-muted">{{ c.unit }}</small>
+              </strong>
+            </div>
+            <dl class="mt-1.5 mr-auto flex flex-wrap gap-x-6 gap-y-2">
+              @for (s of c.stats; track s.label) {
+                <div><dt class="text-xs text-muted">{{ s.label }}</dt><dd class="mt-0.5 font-semibold">{{ s.value }}</dd></div>
+              }
+              <div><dt class="text-xs text-muted">{{ c.outLabel }}</dt><dd class="mt-0.5 font-semibold">{{ c.outTime }}</dd></div>
+            </dl>
+            <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" [class]="c.breach ? 'bg-danger text-white' : 'bg-success-soft text-success'">
+              <i class="size-1.5 rounded-full bg-current"></i>{{ c.breach ? (c.high === undefined ? 'Sous le seuil' : 'Hors seuils') : 'Dans les seuils' }}
+            </span>
+          </header>
+
+          <div class="grid h-48 grid-cols-[40px_1fr]">
+            <div class="relative text-xs text-muted" aria-hidden="true">
+              @for (t of c.ticks; track t) {
+                <span class="absolute right-2.5 -translate-y-1/2" [style.top.%]="c.y(t)">{{ fr(t, t % 1 ? 1 : 0) }}</span>
+              }
+            </div>
+            <div class="relative cursor-crosshair touch-none" (pointermove)="onHover($event)" (pointerleave)="hoverIndex.set(null)">
+              <svg class="absolute inset-0 size-full overflow-visible [&_*]:[vector-effect:non-scaling-stroke]" viewBox="0 0 100 100" preserveAspectRatio="none" [attr.aria-label]="'Courbe ' + c.label" role="img">
+                <rect class="fill-danger-soft/80" x="0" [attr.y]="c.lowY" width="100" [attr.height]="100 - c.lowY" />
+                @if (c.highY !== null) {
+                  <rect class="fill-danger-soft/80" x="0" y="0" width="100" [attr.height]="c.highY" />
+                }
+                @if (showNormal) {
+                  <rect class="fill-emerald-50" x="0" [attr.y]="c.normalTop" width="100" [attr.height]="c.normalHeight" />
+                }
+                @for (t of c.ticks; track t) {
+                  <line class="stroke-slate-200" x1="0" x2="100" [attr.y1]="c.y(t)" [attr.y2]="c.y(t)" />
+                }
+                @for (m of c.markers; track m.left) {
+                  <rect class="fill-red-200/50" [attr.x]="m.left" y="0" [attr.width]="m.width" height="100" />
+                  @if (m.startVisible) {
+                    <line class="stroke-danger stroke-[1.3]" [attr.x1]="m.left" [attr.x2]="m.left" y1="0" y2="100" />
+                  }
+                }
+                <line class="stroke-red-500 stroke-[1.3] [stroke-dasharray:5_4]" x1="0" x2="100" [attr.y1]="c.lowY" [attr.y2]="c.lowY" />
+                @if (c.highY !== null) {
+                  <line class="stroke-red-500 stroke-[1.3] [stroke-dasharray:5_4]" x1="0" x2="100" [attr.y1]="c.highY" [attr.y2]="c.highY" />
+                }
+                <path class="fill-none stroke-2" [class]="c.key === 'temp' ? 'stroke-violet' : 'stroke-teal'" [attr.d]="c.path" />
+                @if (c.hover) {
+                  <line class="stroke-ink" x1="0" x2="100" [attr.x1]="c.hover.x" [attr.x2]="c.hover.x" y1="0" y2="100" />
+                }
+              </svg>
+              @for (m of c.markers; track m.left) {
+                @if (m.startVisible) {
+                  <i class="absolute -top-px size-0 -translate-x-1/2 border-x-[6px] border-t-[7px] border-x-transparent border-t-danger" [style.left.%]="m.left"></i>
+                }
+              }
+              <i class="pointer-events-none absolute left-full size-2.5 -translate-1/2 rounded-full" [class]="c.key === 'temp' ? 'bg-violet' : 'bg-teal'" [style.top.%]="c.y(c.latest)"></i>
+              @if (c.hover; as h) {
+                <i class="pointer-events-none absolute size-3 -translate-1/2 rounded-full border-2 bg-white" [class]="c.key === 'temp' ? 'border-violet' : 'border-teal'" [style.left.%]="h.x" [style.top.%]="h.y"></i>
+                <div class="pointer-events-none absolute z-10 grid gap-0.5 rounded-lg bg-navy px-3 py-2 font-semibold whitespace-nowrap text-white shadow-lg"
+                     [class]="h.x > 75 ? '-translate-x-[calc(100%+10px)]' : h.x < 25 ? 'translate-x-2.5' : '-translate-x-1/2'"
+                     [style.left.%]="h.x"
+                     [style.top]="h.y > 45 ? null : 'calc(' + h.y + '% + 14px)'"
+                     [style.bottom]="h.y > 45 ? 'calc(' + (100 - h.y) + '% + 14px)' : null">
+                  <small class="text-xs font-medium opacity-80">{{ h.time }}</small>
+                  @for (line of h.lines; track $index) {
+                    <span>{{ line }}</span>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+          <div class="mt-2 ml-10 flex justify-between text-xs text-muted" aria-hidden="true">
+            @for (l of xLabels(); track $index) {
+              <span>{{ l }}</span>
+            }
+          </div>
+        </section>
+      }
+    </div>
+
+    <aside class="grid min-w-0 gap-5">
+      <section class="rounded-xl border border-line bg-white p-5 shadow-sm">
+        <header class="mb-4 flex items-center justify-between gap-2">
+          <h2 class="text-base font-bold">Seuils d'alarme</h2>
+          @if (thresholdsDirty) {
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary"><i class="size-1.5 rounded-full bg-current"></i>Aperçu non appliqué</span>
+          }
+        </header>
+        @for (f of thresholdFields; track f.key) {
+          <div class="mb-4 grid grid-cols-[1fr_auto_auto] items-center gap-x-2 gap-y-1.5 text-body">
+            <label [for]="'th-' + f.key">{{ f.label }}</label>
+            @if (draft[f.key] !== rec.thresholds[f.key]) {
+              <span class="text-xs text-subtle">actuel {{ fr(rec.thresholds[f.key], f.decimals) }} {{ f.unit }}</span>
+            } @else {
+              <span></span>
+            }
+            <span class="inline-flex items-center gap-1 rounded-md border border-field px-2 py-1 font-semibold focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+              <input [id]="'th-' + f.key" type="number" [min]="f.min" [max]="f.max" [step]="f.step" [(ngModel)]="draft[f.key]"
+                     class="w-12 text-right text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" /> {{ f.unit }}
+            </span>
+            <input type="range" class="col-span-full w-full accent-danger" [min]="f.min" [max]="f.max" [step]="f.step" [(ngModel)]="draft[f.key]" [attr.aria-label]="f.label" />
+          </div>
+        }
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" class="h-10 rounded-lg border border-field bg-white font-semibold text-primary hover:border-blue-300 disabled:cursor-default disabled:opacity-50" [disabled]="!thresholdsDirty || busy()" (click)="resetThresholds()">Annuler</button>
+          <button type="button" class="h-10 rounded-lg bg-primary font-semibold text-white hover:bg-primary-dark disabled:cursor-default disabled:opacity-50" [disabled]="!thresholdsDirty || busy()" (click)="applyThresholds()">{{ busy() ? 'Envoi…' : 'Appliquer' }}</button>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-line bg-white pt-5 shadow-sm">
+        <header class="mb-2 flex items-center justify-between px-5">
+          <h2 class="text-base font-bold">Journal des événements</h2>
+          <span class="text-muted">{{ periodLabel(period()) }}</span>
+        </header>
+        <ol class="max-h-96 overflow-y-auto">
+          @for (e of rec.journal; track $index) {
+            <li class="grid grid-cols-[62px_18px_1fr] gap-2.5 border-t border-line-soft px-5 py-3">
+              <time class="text-xs text-muted tabular-nums">{{ clock(e.time) }}</time>
+              <svg class="size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" viewBox="0 0 24 24" aria-hidden="true"
+                   [class]="e.kind === 'critical' ? 'text-danger' : e.kind === 'command' ? 'text-primary' : e.kind === 'ack' ? 'text-success' : 'text-amber-600'">
+                @switch (e.kind) {
+                  @case ('critical') { <path d="M12 3 2 21h20L12 3Z" /><path d="M12 10v5M12 18v.01" /> }
+                  @case ('command') { <path d="M21 3 3 10.5l7.5 3L14 21l7-18Z" /><path d="m10.5 13.5 4-4" /> }
+                  @case ('ack') { <path d="m5 12.5 4.5 4.5L19 7.5" /> }
+                  @case ('technical') { <path d="M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4" /> }
+                }
+              </svg>
+              <div><strong class="block font-semibold">{{ e.title }}</strong><small class="text-xs text-muted">{{ e.detail }}</small></div>
+            </li>
+          }
+        </ol>
+      </section>
+    </aside>
+  </div>
+
+  <section class="rounded-xl border border-line bg-white p-5 shadow-sm">
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-base font-bold">Frise des alarmes · dernière heure</h2>
+      <div class="flex gap-2">
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-danger px-2.5 py-1 text-xs font-semibold text-white"><i class="size-1.5 rounded-full bg-current"></i>Critique</span>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning"><i class="size-1.5 rounded-full bg-current"></i>Technique</span>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary"><i class="size-1.5 rounded-full bg-current"></i>Commande</span>
+      </div>
+    </header>
+    <div class="relative mt-5 h-4 rounded-full bg-line-soft">
+      @for (e of timeline(); track e.left) {
+        <span class="absolute" [style.left.%]="e.left" [style.width.%]="e.kind === 'command' ? null : e.width" [title]="e.title"
+              [class]="e.kind === 'critical' ? 'inset-y-0 rounded bg-danger' : e.kind === 'technical' ? 'inset-y-0 rounded bg-warning-strong' : '-top-2.5 -bottom-2 border-l-2 border-dotted border-primary'"></span>
+      }
+      <span class="absolute -top-2 -bottom-2 right-0 w-0.5 bg-ink"></span>
+    </div>
+    <div class="mt-3 flex justify-between text-xs text-muted">
+      @for (l of timelineLabels(); track $index) {
+        <span>{{ l }}</span>
+      }
+    </div>
+  </section>
+
+  <!-- Tailwind's reset zeroes the dialog's built-in `margin: auto`; `fixed inset-0 m-auto` keeps it centred. -->
+  <dialog #ackDialog class="fixed inset-0 m-auto max-h-[calc(100vh-32px)] w-[min(460px,calc(100vw-32px))] overflow-y-auto rounded-2xl p-6 text-sm text-ink shadow-2xl backdrop:bg-navy/40" aria-labelledby="ack-title">
+    @if (rec.activeAlarm; as alarm) {
+      <form (ngSubmit)="acknowledge()">
+        <h2 id="ack-title" class="mb-4 flex items-center gap-2.5 text-lg font-bold">
+          <svg class="size-6 fill-none stroke-danger stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z" /><path d="M12 10v5M12 18v.01" /></svg>
+          Acquitter l'alarme SpO2 · {{ rec.patient.bed }}
+        </h2>
+        <dl class="mb-5 flex flex-wrap gap-x-7 gap-y-2 rounded-lg bg-danger-soft px-4 py-3">
+          <div><dt class="text-xs text-muted">Valeur</dt><dd class="mt-0.5 font-bold">{{ fr(latestSpo2()) }} %</dd></div>
+          <div><dt class="text-xs text-muted">Seuil</dt><dd class="mt-0.5 font-bold">&lt; {{ fr(rec.thresholds.spo2Low) }} %</dd></div>
+          <div><dt class="text-xs text-muted">Depuis</dt><dd class="mt-0.5 font-bold">{{ alarmSince() }}</dd></div>
+          <div><dt class="text-xs text-muted">Déclenchée</dt><dd class="mt-0.5 font-bold">{{ clock(alarm.start) }}</dd></div>
+        </dl>
+
+        <fieldset class="mb-4 grid gap-2.5">
+          <legend class="mb-2.5 font-semibold">Motif (obligatoire)</legend>
+          @for (r of ackReasons; track r) {
+            <label class="flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3"
+                   [class]="ackReason === r ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-line hover:border-slate-300'">
+              <input type="radio" name="reason" class="size-4 accent-primary" [value]="r" [(ngModel)]="ackReason" required />
+              {{ r }}
+            </label>
+          }
+        </fieldset>
+
+        <textarea name="comment" rows="3" [(ngModel)]="ackComment" [required]="ackReason === 'Autre'"
+                  class="block w-full resize-y rounded-lg border border-field px-3.5 py-2.5 outline-none placeholder:text-subtle focus:border-primary focus:ring-2 focus:ring-primary/15"
+                  [placeholder]="ackReason === 'Autre' ? 'Précisez le motif (obligatoire)…' : 'Commentaire (facultatif)…'"
+                  aria-label="Commentaire"></textarea>
+
+        <p class="mt-3 mb-5 text-xs leading-relaxed text-muted">
+          L'acquittement coupe le son, pas l'alarme : elle reste affichée tant que la SpO2 est sous le seuil.
+          Votre nom et l'heure sont enregistrés.
+        </p>
+        <div class="flex justify-end gap-2.5">
+          <button type="button" class="h-10 rounded-lg border border-field bg-white px-5 font-semibold text-primary hover:border-blue-300" (click)="ackDialog.close()">Annuler</button>
+          <button type="submit" class="h-10 rounded-lg bg-danger px-5 font-semibold text-white hover:bg-danger-dark disabled:cursor-default disabled:opacity-50" [disabled]="!ackValid || busy()">Acquitter l'alarme</button>
+        </div>
+      </form>
+    }
+  </dialog>
+</div>
+} @else {
+  <p class="py-10 text-center text-sm text-muted">Chargement du dossier patient…</p>
+}

@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+/* Project palette: each token becomes Tailwind utilities (bg-danger, text-muted, border-line, …). */
+@theme {
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  --color-navy: #10233d;
+  --color-navy-soft: #263b55;
+  --color-ink: #26364d;
+  --color-body: #34445a;
+  --color-muted: #66768c;
+  --color-subtle: #9aa7b7;
+  --color-canvas: #f3f6fa;
+  --color-line: #e0e7ef;
+  --color-line-soft: #edf1f5;
+  --color-field: #cbd5e1;
+
+  --color-primary: #1f6ad9;
+  --color-primary-dark: #1859bb;
+  --color-primary-soft: #eaf2fe;
+  --color-danger: #d93636;
+  --color-danger-dark: #bf2c2c;
+  --color-danger-soft: #fdeaea;
+  --color-success: #168d65;
+  --color-success-soft: #e5f5ee;
+  --color-warning: #b97709;
+  --color-warning-strong: #cf7f06;
+  --color-warning-soft: #fff4e1;
+  --color-teal: #128aa6;
+  --color-violet: #5b55dd;
+}
+
+@layer base {
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+  }
+}

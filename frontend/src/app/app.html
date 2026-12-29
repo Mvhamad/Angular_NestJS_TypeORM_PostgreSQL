@@ -1,0 +1,38 @@
+<header class="flex h-16 items-center gap-5 bg-navy px-4 text-white sm:px-[3%]">
+  <a class="mr-auto flex items-center gap-3" href="#overview" aria-label="Likita Care, accueil">
+    <svg class="size-10 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 12h4l2.2-5 4.1 10 2.2-5H21" />
+    </svg>
+    <span class="grid gap-0.5">
+      <strong class="text-base font-semibold">Plateforme de surveillance</strong>
+      <small class="text-lg text-slate-300">Maternité · Salle de travail</small>
+    </span>
+  </a>
+  <div class="flex items-center gap-2 rounded-full bg-navy-soft px-3 py-1.5 text-sm">
+    <span class="size-2 rounded-full bg-emerald-500"></span>
+    Live · connecté
+  </div>
+  <time class="hidden text-sm text-slate-300 tabular-nums md:block" [attr.datetime]="clockIso()">{{ clockText() }}</time>
+</header>
+
+<nav class="flex h-13 items-stretch gap-1 overflow-x-auto border-b border-line bg-white px-2 sm:px-[3%]" aria-label="Navigation principale">
+  @for (tab of tabs; track tab.key) {
+    <a [href]="'#' + tab.key" (click)="activeTab = tab.key"
+       class="inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-medium hover:text-primary"
+       [class]="activeTab === tab.key ? 'border-primary text-primary' : 'border-transparent text-muted'"
+       [attr.aria-current]="activeTab === tab.key ? 'page' : null">
+      {{ tab.label }}
+      @if (tab.key === 'alarms') {
+        <span class="grid size-5 place-items-center rounded-full bg-danger text-xs text-white">1</span>
+      }
+    </a>
+  }
+</nav>
+
+@if (activeTab === 'patient') {
+  <app-patient-detail id="patient" (back)="activeTab = 'overview'" />
+} @else if (activeTab === 'alarms') {
+  <app-alarms id="alarms" />
+} @else {
+  <app-overview />
+}

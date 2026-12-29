@@ -1,0 +1,166 @@
+<main class="mx-auto max-w-[1600px] px-4 pt-7 pb-12 text-sm text-ink sm:px-[3%]">
+  <header class="mb-5 flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">Alarmes et seuils</h1>
+      <p class="mt-1 text-sm text-muted">Historique enregistré · chaque alarme a un début, une fin et une durée</p>
+    </div>
+    <button type="button" class="h-10 rounded-lg border border-field bg-white px-4 font-semibold text-primary hover:border-blue-300 hover:bg-blue-50/50" (click)="exportCsv()">Exporter (CSV)</button>
+  </header>
+
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    <div class="mr-auto flex flex-wrap gap-2" role="group" aria-label="Filtrer les alarmes">
+      @for (f of filters(); track f.key) {
+        <button type="button" class="rounded-full border px-3.5 py-1.5" [attr.aria-pressed]="filter() === f.key" (click)="filter.set(f.key)"
+                [class]="filter() === f.key ? 'border-primary bg-primary font-semibold text-white' : 'border-line bg-white text-body hover:border-slate-300'">
+          {{ f.label }} · {{ f.count }}
+        </button>
+      }
+    </div>
+    <select class="h-10 cursor-pointer rounded-lg border border-field bg-white px-3 text-body" [ngModel]="bed()" (ngModelChange)="bed.set($event)" aria-label="Moniteur">
+      <option value="all">Moniteur : tous</option>
+      @for (b of beds; track b) {
+        <option [value]="b">Moniteur : {{ b }}</option>
+      }
+    </select>
+    <select class="h-10 cursor-pointer rounded-lg border border-field bg-white px-3 text-body" [ngModel]="period()" (ngModelChange)="period.set($event)" aria-label="Période">
+      <option value="today">Période : aujourd'hui</option>
+      <option value="hour">Période : dernière heure</option>
+    </select>
+  </div>
+
+  <section class="mb-5 overflow-hidden rounded-xl border border-line bg-white shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse whitespace-nowrap [&_td]:border-b [&_td]:border-line-soft [&_td]:px-4 [&_th]:border-b [&_th]:border-line [&_th]:bg-slate-50 [&_th]:px-4 [&_th]:py-3 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted">
+        <thead>
+          <tr>
+            <th>État</th><th>Début</th><th>Moniteur · patient</th><th>Paramètre</th><th>Valeur</th>
+            <th>Seuil</th><th>Durée</th><th>Acquittée par</th><th><span class="sr-only">Action</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of visible(); track a.id) {
+            <tr [class]="a.active && a.kind === 'critical' && !a.ackBy ? 'h-14 bg-danger-soft' : 'h-12'">
+              <td>
+                @if (!a.active) {
+                  <span class="inline-flex items-center gap-1.5 rounded-full bg-line-soft px-2.5 py-1 text-xs font-semibold text-muted"><i class="size-1.5 rounded-full bg-current"></i>Terminée</span>
+                } @else if (a.kind === 'critical') {
+                  <span class="inline-flex items-center gap-1.5 rounded-full bg-danger px-2.5 py-1 text-xs font-semibold text-white"><i class="size-1.5 rounded-full bg-current"></i>Active · critique</span>
+                } @else {
+                  <span class="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning"><i class="size-1.5 rounded-full bg-current"></i>Active · technique</span>
+                }
+              </td>
+              <td class="tabular-nums">{{ clock(a.start) }}</td>
+              <td>{{ a.bed }} · {{ a.patientId }}</td>
+              <td>{{ a.parameter }}</td>
+              <td>{{ a.value }}</td>
+              <td>{{ a.threshold }}</td>
+              <td class="tabular-nums">{{ duration(a) }}</td>
+              <td [class.text-muted]="!a.ackBy">{{ a.ackBy ?? (a.active ? '—' : 'Non acquittée') }}</td>
+              <td class="text-right">
+                @if (a.active && !a.ackBy) {
+                  <button type="button" class="h-9 rounded-lg border px-4 font-semibold" (click)="acknowledge(a.id)"
+                          [class]="a.kind === 'critical' ? 'border-danger bg-danger text-white hover:bg-danger-dark' : 'border-field bg-white text-primary hover:border-blue-300'">
+                    Acquitter
+                  </button>
+                } @else {
+                  <button type="button" class="font-medium text-primary hover:underline" [attr.aria-expanded]="expanded() === a.id" (click)="toggleDetail(a.id)">
+                    {{ expanded() === a.id ? 'Masquer' : 'Détail' }}
+                  </button>
+                }
+              </td>
+            </tr>
+            @if (expanded() === a.id) {
+              <tr>
+                <td colspan="9" class="bg-slate-50 py-3">
+                  <dl class="flex flex-wrap gap-x-8 gap-y-2">
+                    <div><dt class="text-xs text-muted">Début</dt><dd class="mt-0.5 font-semibold">{{ clock(a.start) }}</dd></div>
+                    <div><dt class="text-xs text-muted">Fin</dt><dd class="mt-0.5 font-semibold">{{ endTime(a) }}</dd></div>
+                    <div><dt class="text-xs text-muted">Durée</dt><dd class="mt-0.5 font-semibold">{{ duration(a) }}</dd></div>
+                    <div><dt class="text-xs text-muted">Type</dt><dd class="mt-0.5 font-semibold">{{ a.kind === 'critical' ? 'Alarme critique' : 'Alerte technique' }}</dd></div>
+                    <div><dt class="text-xs text-muted">Condition</dt><dd class="mt-0.5 font-semibold">{{ a.parameter }} {{ a.threshold }}</dd></div>
+                    <div><dt class="text-xs text-muted">Acquittement</dt><dd class="mt-0.5 font-semibold">{{ a.ackBy ?? 'Non acquittée' }}</dd></div>
+                  </dl>
+                </td>
+              </tr>
+            }
+          } @empty {
+            <tr><td colspan="9" class="h-16 text-center text-muted">{{ loading() ? 'Chargement des alarmes…' : 'Aucune alarme pour ces filtres.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <footer class="px-4 py-3 text-xs text-muted">{{ visible().length }} alarme{{ visible().length > 1 ? 's' : '' }} · page 1 sur 1</footer>
+  </section>
+
+  <section class="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
+    <header class="flex flex-wrap items-center justify-between gap-4 p-4">
+      <div>
+        <h2 class="text-base font-bold">Seuils et envoi par moniteur</h2>
+        <p class="mt-1 text-sm text-muted">Une modification envoie une commande au moniteur ; la ligne affiche « En attente » jusqu'à confirmation.</p>
+      </div>
+      <button type="button" class="h-10 rounded-lg border border-field bg-white px-4 font-semibold text-primary hover:border-blue-300 hover:bg-blue-50/50" (click)="applyToAll()">Appliquer à tous</button>
+    </header>
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse whitespace-nowrap [&_td]:h-14 [&_td]:border-b [&_td]:border-line-soft [&_td]:px-4 [&_th]:border-y [&_th]:border-line [&_th]:bg-slate-50 [&_th]:px-4 [&_th]:py-3 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted [&_tr:last-child_td]:border-b-0">
+        <thead>
+          <tr>
+            <th>Moniteur · patient</th><th>SpO2 &lt;</th><th>Température &lt;</th><th>Température &gt;</th>
+            <th>SpO2 envoyée</th><th>Temp. envoyée</th><th>Envoi</th><th><span class="sr-only">Action</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of monitors(); track m.bed) {
+            <tr>
+              <td>{{ m.bed }} · {{ m.monitorId }}</td>
+              <td>
+                <span class="inline-flex min-w-14 items-center gap-1 rounded-md border px-2.5 py-1.5" [class]="m.editing ? 'border-primary ring-2 ring-primary/15' : 'border-field'">
+                  @if (m.editing) {
+                    <input type="number" min="80" max="100" step="1" class="w-12 text-right outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" [(ngModel)]="m.spo2Low" [attr.aria-label]="'Seuil SpO2 ' + m.bed" />
+                  } @else {
+                    {{ m.spo2Low }}
+                  } %
+                </span>
+              </td>
+              <td>
+                <span class="inline-flex min-w-14 items-center gap-1 rounded-md border px-2.5 py-1.5" [class]="m.editing ? 'border-primary ring-2 ring-primary/15' : 'border-field'">
+                  @if (m.editing) {
+                    <input type="number" min="30" max="37" step="0.1" class="w-12 text-right outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" [(ngModel)]="m.tempLow" [attr.aria-label]="'Seuil température bas ' + m.bed" />
+                  } @else {
+                    {{ fr(m.tempLow, 1) }}
+                  } °C
+                </span>
+              </td>
+              <td>
+                <span class="inline-flex min-w-14 items-center gap-1 rounded-md border px-2.5 py-1.5" [class]="m.editing ? 'border-primary ring-2 ring-primary/15' : 'border-field'">
+                  @if (m.editing) {
+                    <input type="number" min="37" max="41" step="0.1" class="w-12 text-right outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" [(ngModel)]="m.tempHigh" [attr.aria-label]="'Seuil température haut ' + m.bed" />
+                  } @else {
+                    {{ fr(m.tempHigh, 1) }}
+                  } °C
+                </span>
+              </td>
+              <td [class]="m.spo2Sent ? 'text-success' : 'text-muted'">{{ m.spo2Sent ? 'Oui' : 'Non' }}</td>
+              <td [class]="m.tempSent ? 'text-success' : 'text-muted'">{{ m.tempSent ? 'Oui' : 'Non' }}</td>
+              <td>
+                @switch (m.state) {
+                  @case ('active') { <span class="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success"><i class="size-1.5 rounded-full bg-current"></i>Actif</span> }
+                  @case ('pending') { <span class="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary"><i class="size-1.5 rounded-full bg-current"></i>En attente…</span> }
+                  @case ('stopped') { <span class="inline-flex items-center gap-1.5 rounded-full bg-line-soft px-2.5 py-1 text-xs font-semibold text-muted"><i class="size-1.5 rounded-full bg-current"></i>Arrêté</span> }
+                }
+              </td>
+              <td class="text-right">
+                @if (m.state === 'stopped' || m.editing) {
+                  <button type="button" class="h-9 rounded-lg border border-primary bg-primary px-4 font-semibold text-white hover:bg-primary-dark" (click)="send(m)">
+                    {{ m.state === 'stopped' ? 'Démarrer' : 'Envoyer' }}
+                  </button>
+                } @else {
+                  <button type="button" class="h-9 rounded-lg border border-field bg-white px-4 font-semibold text-primary hover:border-blue-300 disabled:cursor-default disabled:opacity-50" [disabled]="m.state === 'pending'" (click)="edit(m.monitorId)">Modifier</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
